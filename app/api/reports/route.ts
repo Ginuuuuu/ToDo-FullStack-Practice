@@ -94,29 +94,37 @@ export async function POST(request: Request) {
     );
   }
 
-  const client = await pool.connect();
   let createdReport: ReportRow;
 
   try {
-    await client.query("BEGIN");
-    const insertResult = await client.query<ReportRow>(
+    const insertResult = await pool.query<ReportRow>(
       `INSERT INTO reports (tenant_id, status)
        VALUES ($1, 'queued')
        RETURNING id, tenant_id, status, created_at, updated_at`,
       [user.tenantId]
     );
     createdReport = insertResult.rows[0];
-
-    await enqueueReportJob(createdReport.id, user.tenantId);
-    await client.query("COMMIT");
   } catch {
-    await client.query("ROLLBACK").catch(() => {});
+    return NextResponse.json(
+      { error: "Failed to create report" },
+      { status: 500 }
+    );
+  }
+
+  try {
+    await enqueueReportJob(createdReport.id, user.tenantId);
+  } catch {
+    await pool
+      .query(`DELETE FROM reports WHERE id = $1 AND tenant_id = $2`, [
+        createdReport.id,
+        user.tenantId,
+      ])
+      .catch(() => {});
+
     return NextResponse.json(
       { error: "Failed to queue report generation" },
       { status: 503 }
     );
-  } finally {
-    client.release();
   }
 
   if (idempotencyKey) {
