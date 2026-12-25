@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
+import { invalidateTaskCountsCache } from "@/lib/taskCounts";
 
 const VALID_STATUSES = new Set(["todo", "doing", "done"]);
 const MAX_PG_INT4 = 2147483647;
@@ -75,6 +76,8 @@ export async function PATCH(
     if (result.rowCount === 0) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
+
+    await invalidateTaskCountsCache(user.tenantId);
 
     return NextResponse.json(result.rows[0], { status: 200 });
   } catch {

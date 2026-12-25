@@ -1,6 +1,7 @@
 import { NextResponse, connection } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { pool } from "@/lib/db";
+import { invalidateTaskCountsCache } from "@/lib/taskCounts";
 
 type TaskRow = {
   id: number;
@@ -68,6 +69,8 @@ export async function POST(request: Request) {
        RETURNING id, tenant_id, title, status, created_at`,
       [user.tenantId, title]
     );
+
+    await invalidateTaskCountsCache(user.tenantId);
 
     return NextResponse.json(result.rows[0], { status: 201 });
   } catch {

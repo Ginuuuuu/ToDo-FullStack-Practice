@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type TaskStatus = "todo" | "doing" | "done";
+type ReportStatus = "queued" | "running" | "done" | "failed";
 
 type Task = {
   id: number;
@@ -10,6 +11,14 @@ type Task = {
   title: string;
   status: TaskStatus;
   created_at: string;
+};
+
+type Report = {
+  id: number;
+  tenant_id: number;
+  status: ReportStatus;
+  created_at: string;
+  updated_at: string;
 };
 
 async function readErrorMessage(
@@ -40,6 +49,9 @@ export default function TaskManager() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   async function fetchTasks() {
     const response = await fetch("/api/tasks");
@@ -87,6 +99,73 @@ export default function TaskManager() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!report || (report.status !== "queued" && report.status !== "running")) {
+      return;
+    }
+
+    let active = true;
+    const reportId = report.id;
+
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/reports/${reportId}`);
+        if (!response.ok) {
+          throw new Error(
+            await readErrorMessage(response, "Failed to fetch report status")
+          );
+        }
+
+        const updated = (await response.json()) as Report;
+        if (active) {
+          setReport(updated);
+          setReportError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setReportError(
+            err instanceof Error ? err.message : "Failed to fetch report status"
+          );
+        }
+      }
+    }, 1000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [report]);
+
+  async function handleGenerateReport() {
+    if (isGeneratingReport) {
+      return;
+    }
+
+    setIsGeneratingReport(true);
+    setReportError(null);
+
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, "Failed to generate report")
+        );
+      }
+
+      const created = (await response.json()) as Report;
+      setReport(created);
+    } catch (err) {
+      setReportError(
+        err instanceof Error ? err.message : "Failed to generate report"
+      );
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  }
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -242,6 +321,33 @@ export default function TaskManager() {
           })}
         </ul>
       )}
+
+      <section className="report-section">
+        <div className="report-header">
+          <h2 className="section-title">Report</h2>
+          <button
+            type="button"
+            disabled={isGeneratingReport}
+            onClick={handleGenerateReport}
+            className="submit-button"
+          >
+            {isGeneratingReport ? "Starting..." : "Generate Report"}
+          </button>
+        </div>
+
+        {reportError && (
+          <p role="alert" className="status-error">
+            {reportError}
+          </p>
+        )}
+
+        {report && (
+          <div className="report-status">
+            <span>Report ID: {report.id}</span>
+            <span>Status: {report.status}</span>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

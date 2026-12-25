@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "worker": "node --env-file=.env.local worker/report-worker.ts"
   },
   "dependencies": {
+    "bullmq": "^6.9.2",
+    "ioredis": "^6.2.0",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",
